@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Partnership Finance Tracker</title>
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"/>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-chart-sankey@0.12.1/dist/chartjs-chart-sankey.min.js"></script>
+
+  <style>
+    body {
+      background: linear-gradient(135deg, #f4f7ff, #eef2ff);
+      color: #0b1220;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto;
+    }
+    .glass {
+      background: rgba(255,255,255,0.80);
+      border: 1px solid rgba(0,0,0,0.08);
+      backdrop-filter: blur(10px);
+      border-radius: 18px;
+      box-shadow: 0 14px 40px rgba(0,0,0,0.08);
+    }
+    .badge-soft {
+      background: rgba(0,0,0,0.05);
+      border: 1px solid rgba(0,0,0,0.08);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+    }
+    .header-title { font-weight: 800; }
+    .muted { color: rgba(10,10,10,0.55); }
+    .money { font-weight: 800; font-size: 18px; }
+    .btn-fancy {
+      background: linear-gradient(135deg, #6d28d9 0%, #2563eb 45%, #06b6d4 100%);
+      border: none;
+      font-weight: 700;
+      color: white;
+      border-radius: 14px;
+      padding: 10px 14px;
+      box-shadow: 0 10px 25px rgba(37, 99, 235, 0.25);
+    }
+	.navbar { background: #111827 !important; padding: 0.8rem 1.5rem; }
+  </style>
+</head>
+<body>
+<!-- ------------------------------------------------------------------------------------------------- -->
+<div id="loader"><div class="spinner"></div></div>
+<nav class="navbar navbar-expand-lg navbar-dark shadow mb-4">
+	<a class="navbar-brand fw-bold" href="/">🏸 Unity Shuttle Arena</a>
+	<div class="ms-auto d-flex align-items-center gap-2">
+		{% if session['role'] == 'owner' %}
+		<a href="/dashboard" class="btn btn-sm btn-outline-light">Analytics</a>
+		<a href="/inventory" class="btn btn-sm btn-outline-light">Stock</a>
+		<a href="/financeindex" class="btn btn-sm btn-outline-light">Finance Index</a>
+		{% endif %}
+		<a href="/passes" class="btn btn-sm btn-info text-white">Monthly Pass</a>
+		<a href="/staff_ledger" class="btn btn-sm btn-outline-info text-white">Staff Ledger</a>
+		<a href="/tasks" class="btn btn-sm btn-warning">Tasks</a>
+		<a href="/" class="btn btn-sm btn-primary">POS</a>
+		<a href="/logout" class="btn btn-sm btn-danger">Logout</a>
+	</div>
+</nav>
+<div class="container-fluid px-4">{% block content %}{% endblock %}</div>
+<script>
+	function showLoader() { document.getElementById('loader').style.display = 'flex'; }
+	window.addEventListener('beforeunload', showLoader);
+	document.querySelectorAll('form').forEach(f => f.addEventListener('submit', function(e) { if(!f.classList.contains('no-loader')) showLoader(); }));
+</script>
+{% block scripts %}{% endblock %}
+<!-- ------------------------------------------------------------------------------------------------- -->
+<div class="container py-4">
+
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+      <div class="badge-soft mb-2">USA • Finance Dashboard</div>
+      <h2 class="header-title mb-1">Money Flow Tracker</h2>
+      <!-- <div class="muted">Month selector • created_by • SCD Type 2 edits</div> -->
+    </div>
+
+    <!-- <div class="d-flex gap-2 flex-wrap align-items-center"> -->
+      <!-- <div class="badge-soft">Logged in: <b>{{user}}</b></div> -->
+      <!-- <a href="/logout" class="btn btn-outline-dark">Logout</a> -->
+    <!-- </div> -->
+  </div>
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div class="mb-3">
+        {% for category, message in messages %}
+          <div class="alert alert-{{category}} mb-2">{{message}}</div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+
+  <!-- Month dropdown -->
+  <div class="glass p-3 mb-3">
+    <form method="GET" class="row g-2 align-items-end">
+      <div class="col-md-4">
+        <label class="form-label">Select Month</label>
+        <select class="form-select" name="month">
+          <option value="">All Months</option>
+          {% for m in available_months %}
+            <option value="{{m}}" {% if selected_month==m %}selected{% endif %}>{{m}}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <button class="btn btn-fancy w-100">Apply Month</button>
+      </div>
+      <div class="col-md-2">
+        <a class="btn btn-outline-dark w-100" href="/">Reset</a>
+      </div>
+    </form>
+  </div>
+
+  <!-- BALANCE CARDS -->
+  <div class="row g-3 mb-4">
+    {% for a in accounts %}
+      <div class="col-12 col-md-6 col-lg-4">
+        <div class="glass p-3">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <div>
+              <div class="fw-bold">{{a.name}}</div>
+              <div class="muted small">{{a.type}}</div>
+            </div>
+            <div class="money">₹{{"%.2f"|format(a.balance)}}</div>
+          </div>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+
+  <!-- Forms -->
+  <div class="row g-3 mb-4">
+    <div class="col-lg-4">
+      <div class="glass p-3">
+        <h5>➕ Add Income</h5>
+        <form method="POST" action="/add_balance">
+          <label class="form-label">Account</label>
+          <select class="form-select mb-2" name="account_name" required>
+            {% for a in accounts %}
+              <option value="{{a.name}}">{{a.name}}</option>
+            {% endfor %}
+          </select>
+
+          <label class="form-label">Amount</label>
+          <input class="form-control mb-2" name="amount" type="number" step="0.01" required/>
+
+          <label class="form-label">Date</label>
+          <input class="form-control mb-2" name="tx_date" type="date" value="{{today}}"/>
+
+          <label class="form-label">Note</label>
+          <input class="form-control mb-3" name="note"/>
+
+          <button class="btn btn-fancy w-100">Add Income</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="col-lg-4">
+      <div class="glass p-3">
+        <h5>💸 Add Expense</h5>
+        <form method="POST" action="/add_finance_expense">
+          <label class="form-label">From Account</label>
+          <select class="form-select mb-2" name="from_account" required>
+            {% for a in accounts %}
+              <option value="{{a.name}}">{{a.name}}</option>
+            {% endfor %}
+          </select>
+
+          <label class="form-label">Amount</label>
+          <input class="form-control mb-2" name="amount" type="number" step="0.01" required/>
+
+          <label class="form-label">Date</label>
+          <input class="form-control mb-2" name="tx_date" type="date" value="{{today}}"/>
+
+          <label class="form-label">Note</label>
+          <input class="form-control mb-3" name="note"/>
+
+          <button class="btn btn-warning w-100">Add Expense</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="col-lg-4">
+      <div class="glass p-3">
+        <h5>🔁 Transfer</h5>
+        <form method="POST" action="/transfer">
+          <label class="form-label">From</label>
+          <select class="form-select mb-2" name="from_account" required>
+            {% for a in accounts %}
+              <option value="{{a.name}}">{{a.name}}</option>
+            {% endfor %}
+          </select>
+
+          <label class="form-label">To</label>
+          <select class="form-select mb-2" name="to_account" required>
+            {% for a in accounts %}
+              <option value="{{a.name}}">{{a.name}}</option>
+            {% endfor %}
+          </select>
+
+          <label class="form-label">Amount</label>
+          <input class="form-control mb-2" name="amount" type="number" step="0.01" required/>
+
+          <label class="form-label">Date</label>
+          <input class="form-control mb-2" name="tx_date" type="date" value="{{today}}"/>
+
+          <label class="form-label">Note</label>
+          <input class="form-control mb-3" name="note"/>
+
+          <button class="btn btn-fancy w-100">Transfer</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Filters -->
+  <div class="glass p-3 mb-3">
+    <div class="d-flex justify-content-between flex-wrap gap-2 align-items-center">
+      <h5 class="mb-0">🔍 Filters</h5>
+      <a class="btn btn-outline-dark" href="/export_excel?{{ request.query_string.decode('utf-8') }}">⬇ Export Excel</a>
+    </div>
+
+    <form method="GET" action="/" class="row g-2 align-items-end mt-2">
+      <input type="hidden" name="month" value="{{filters.month}}"/>
+
+      <div class="col-md-3">
+        <label class="form-label">Search</label>
+        <input class="form-control" name="q" value="{{filters.q}}" placeholder="from/to/note/created_by"/>
+      </div>
+
+      <div class="col-md-2">
+        <label class="form-label">Category</label>
+        <select class="form-select" name="category">
+          <option value="">All</option>
+          {% for c in ["income","expense","transfer"] %}
+            <option value="{{c}}" {% if filters.category==c %}selected{% endif %}>{{c}}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="col-md-2">
+        <label class="form-label">From</label>
+        <select class="form-select" name="from_account">
+          <option value="">All</option>
+          {% for a in accounts %}
+            <option value="{{a.name}}" {% if filters.from_account==a.name %}selected{% endif %}>{{a.name}}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="col-md-2">
+        <label class="form-label">To</label>
+        <select class="form-select" name="to_account">
+          <option value="">All</option>
+          {% for a in accounts %}
+            <option value="{{a.name}}" {% if filters.to_account==a.name %}selected{% endif %}>{{a.name}}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="col-md-1">
+        <label class="form-label">Min ₹</label>
+        <input class="form-control" name="min_amount" value="{{filters.min_amount}}"/>
+      </div>
+
+      <div class="col-md-1">
+        <label class="form-label">Max ₹</label>
+        <input class="form-control" name="max_amount" value="{{filters.max_amount}}"/>
+      </div>
+
+      <div class="col-md-2">
+        <label class="form-label">Rows</label>
+        <select class="form-select" name="limit">
+          {% for v in ["10","20","50","100"] %}
+            <option value="{{v}}" {% if filters.limit==v %}selected{% endif %}>{{v}}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="col-md-2">
+        <button class="btn btn-fancy w-100">Apply</button>
+      </div>
+
+      <div class="col-md-2">
+        <a href="/" class="btn btn-outline-dark w-100">Reset</a>
+      </div>
+    </form>
+  </div>
+
+  <!-- Table -->
+  <div class="glass p-3">
+    <h5>🧾 Transactions</h5>
+
+    <div class="table-responsive">
+      <table class="table table-striped align-middle">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>BK</th>
+            <th>Ver</th>
+            <th>Cat</th>
+            <th>From</th>
+            <th>To</th>
+            <th>Amt</th>
+            <th>By</th>
+            <th>Date</th>
+            <th>Note</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for t in transactions %}
+            <tr>
+              <td>{{t.id}}</td>
+              <td>{{t.business_key}}</td>
+              <td>{{t.version}}</td>
+              <td>{{t.category}}</td>
+              <td>{{t.from_account}}</td>
+              <td>{{t.to_account}}</td>
+              <td class="fw-bold">₹{{"%.2f"|format(t.amount)}}</td>
+              <td>{{t.created_by}}</td>
+              <td>{{t.created_at.strftime("%Y-%m-%d")}}</td>
+              <td class="muted">{{t.note}}</td>
+              <td class="d-flex gap-2">
+                <a class="btn btn-sm btn-outline-primary" href="/transaction/edit/{{t.id}}">Edit</a>
+                <form method="POST" action="/transaction/delete/{{t.id}}" onsubmit="return confirm('Delete transaction?');">
+                  <button class="btn btn-sm btn-outline-danger">Delete</button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="d-flex justify-content-between">
+      <div class="muted small">Total filtered rows: {{ total_count }}</div>
+      <div class="muted small">Page {{ page }} / {{ total_pages }}</div>
+    </div>
+  </div>
+
+  <!-- Sankey last -->
+  <div class="glass p-3 mt-4">
+    <h5>🧭 Transaction Flow (Sankey)</h5>
+    <div class="muted small mb-2">Based on filters + month selector</div>
+    <canvas id="sankeyChart"></canvas>
+  </div>
+
+</div>
+
+<script>
+  const sankeyData = {{ sankey_data|tojson }};
+  const sankeyFiltered = sankeyData.filter(x => (x.flow || 0) > 0);
+
+  new Chart(document.getElementById('sankeyChart'), {
+    type: 'sankey',
+    data: { datasets: [{ label: 'Money Flow', data: sankeyFiltered }] },
+    options: { responsive: true, plugins: { legend: { display: false } } }
+  });
+</script>
+
+</body>
+</html>
